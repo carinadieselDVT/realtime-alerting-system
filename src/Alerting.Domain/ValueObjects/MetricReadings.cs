@@ -1,5 +1,6 @@
 using Alerting.Domain.Enums;
-using Alerting.Domain.ValueObjects;
+
+namespace Alerting.Domain.ValueObjects;
 
 public record MetricReading
 {
@@ -26,6 +27,20 @@ public record MetricReading
         MetricValue value,
         DateTime timestamp)
     {
+        ArgumentNullException.ThrowIfNull(sourceId);
+        ArgumentNullException.ThrowIfNull(value);
+
+        if (!Enum.IsDefined(metricType))
+            throw new ArgumentOutOfRangeException(
+                nameof(metricType),
+                metricType,
+                "Unsupported metric type.");
+
+        if (timestamp == default)
+            throw new ArgumentOutOfRangeException(
+                nameof(timestamp),
+                "Timestamp is required.");
+
         return new MetricReading(
             sourceId,
             metricType,

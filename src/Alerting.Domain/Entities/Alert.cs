@@ -1,10 +1,12 @@
 
+using Alerting.Domain.Common;
 using Alerting.Domain.Enums;
+using Alerting.Domain.Events;
 using Alerting.Domain.ValueObjects;
 
 namespace Alerting.Domain.Entities;
 
-public class Alert
+public class Alert : Entity
 {
     public Guid Id { get; private set; }
 
@@ -65,7 +67,7 @@ public class Alert
         Severity severity,
         DateTime triggeredAt)
     {
-        return new Alert(
+        var alert = new Alert(
             Guid.NewGuid(),
             alertRuleId,
             sourceId,
@@ -74,9 +76,21 @@ public class Alert
             threshold,
             severity,
             triggeredAt);
+
+        alert.RaiseDomainEvent(new AlertRaised(
+            alert.Id,
+            alert.AlertRuleId,
+            alert.SourceId,
+            alert.MetricType,
+            alert.TriggeredValue,
+            alert.Threshold,
+            alert.Severity,
+            alert.TriggeredAt));
+
+        return alert;
     }
 
-    public void Acknowledge(string acknowledgedBy)
+    public void Acknowledge(string acknowledgedBy, DateTime acknowledgedAt)
     {
         if (Status != AlertStatus.Open)
         {
@@ -90,12 +104,21 @@ public class Alert
                 "Acknowledged by is required.");
         }
 
+        var previousStatus = Status;
+
         Status = AlertStatus.Acknowledged;
         AcknowledgedBy = acknowledgedBy;
-        AcknowledgedAt = DateTime.UtcNow;
+        AcknowledgedAt = acknowledgedAt;
+
+        RaiseDomainEvent(new AlertStatusChanged(
+            Id,
+            previousStatus,
+            Status,
+            acknowledgedAt,
+            acknowledgedBy));
     }
 
-    public void Resolve()
+    public void Resolve(DateTime resolvedAt)
     {
         if (Status != AlertStatus.Acknowledged)
         {
@@ -103,7 +126,15 @@ public class Alert
                 "Only acknowledged alerts can be resolved.");
         }
 
+        var previousStatus = Status;
+
         Status = AlertStatus.Resolved;
-        ResolvedAt = DateTime.UtcNow;
+        ResolvedAt = resolvedAt;
+
+        RaiseDomainEvent(new AlertStatusChanged(
+            Id,
+            previousStatus,
+            Status,
+            resolvedAt));
     }
 }
