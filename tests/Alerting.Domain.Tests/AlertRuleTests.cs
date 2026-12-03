@@ -1,0 +1,181 @@
+
+using Alerting.Domain.Entities;
+using Alerting.Domain.Enums;
+using Alerting.Domain.ValueObjects;
+
+public class AlertRuleTests
+{
+    private static AlertRule CreateRule(
+        ComparisonOperator comparisonOperator = ComparisonOperator.GreaterThan,
+        SourceId? sourceFilter = null) =>
+        AlertRule.Create(
+            "CPU alert",
+            MetricType.Cpu,
+            comparisonOperator,
+            Threshold.Create(80),
+            Severity.High,
+            sourceFilter);
+
+    private static MetricReading CreateReading(
+        double value,
+        MetricType metricType = MetricType.Cpu,
+        SourceId? sourceId = null) =>
+        MetricReading.Create(
+            sourceId ?? SourceId.Create("server-1"),
+            metricType,
+            MetricValue.Create(value),
+            DateTime.UtcNow);
+
+    // Creation tests
+    [Fact]
+    public void Create_InitializesRuleAsActive()
+    {
+        var rule = CreateRule();
+
+        Assert.NotEqual(Guid.Empty, rule.Id);
+        Assert.Equal("CPU alert", rule.Name);
+        Assert.Equal(MetricType.Cpu, rule.MetricType);
+        Assert.Equal(ComparisonOperator.GreaterThan, rule.Operator);
+        Assert.Equal(80, rule.Threshold.Value);
+        Assert.Equal(Severity.High, rule.Severity);
+        Assert.True(rule.IsActive);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void Create_ThrowsWhenNameIsBlank(string name)
+    {
+        Assert.Throws<ArgumentException>(() =>
+            AlertRule.Create(
+                name,
+                MetricType.Cpu,
+                ComparisonOperator.GreaterThan,
+                Threshold.Create(80),
+                Severity.High));
+    }
+
+    [Fact]
+    public void Create_ThrowsWhenNameIsNull()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            AlertRule.Create(
+                null!,
+                MetricType.Cpu,
+                ComparisonOperator.GreaterThan,
+                Threshold.Create(80),
+                Severity.High));
+    }
+
+    [Fact]
+    public void Create_ThrowsWhenComparisonOperatorIsInvalid()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            AlertRule.Create(
+                "CPU alert",
+                MetricType.Cpu,
+                (ComparisonOperator)999,
+                Threshold.Create(80),
+                Severity.High));
+    }
+
+    // Evaluation tests
+
+    [Theory]
+    [InlineData(ComparisonOperator.GreaterThan, 81, true)]
+    [InlineData(ComparisonOperator.GreaterThan, 80, false)]
+    [InlineData(ComparisonOperator.GreaterThan, 79, false)]
+    [InlineData(ComparisonOperator.LessThan, 79, true)]
+    [InlineData(ComparisonOperator.LessThan, 80, false)]
+    [InlineData(ComparisonOperator.LessThan, 81, false)]
+    public void Evaluate_AppliesStrictThresholdComparison(
+        ComparisonOperator comparisonOperator,
+        double value,
+        bool expected)
+    {
+        var rule = CreateRule(comparisonOperator);
+
+        Assert.Equal(expected, rule.Evaluate(CreateReading(value)));
+    }
+
+    [Fact]
+    public void Evaluate_ReturnsFalseWhenMetricTypeDoesNotMatch()
+    {
+        var rule = CreateRule();
+
+        Assert.False(rule.Evaluate(CreateReading(90, MetricType.Memory)));
+    }
+
+    // Source filter tests
+
+    [Fact]
+    public void Evaluate_ReturnsFalseWhenSourceFilterDoesNotMatch()
+    {
+        var rule = CreateRule(
+            sourceFilter: SourceId.Create("server-1"));
+
+        Assert.False(rule.Evaluate(
+            CreateReading(
+                90,
+                sourceId: SourceId.Create("server-2"))));
+    }
+
+    [Fact]
+    public void Evaluate_ReturnsTrueWhenSourceFilterMatches()
+    {
+        var rule = CreateRule(
+            sourceFilter: SourceId.Create("server-1"));
+
+        var reading = CreateReading(
+            90,
+            sourceId: SourceId.Create("server-1"));
+
+        Assert.True(rule.Evaluate(reading));
+    }
+
+    [Fact]
+    public void Evaluate_ReturnsTrueWhenNoSourceFilterIsConfigured()
+    {
+        var rule = CreateRule();
+
+        var reading = CreateReading(
+            90,
+            sourceId: SourceId.Create("server-2"));
+
+        Assert.True(rule.Evaluate(reading));
+    }
+
+    // Activation tests
+
+    [Fact]
+    public void Deactivate_SetsIsActiveToFalse()
+    {
+        var rule = CreateRule();
+
+        rule.Deactivate();
+
+        Assert.False(rule.IsActive);
+    }
+
+    [Fact]
+    public void Activate_SetsIsActiveToTrue()
+    {
+        var rule = CreateRule();
+        rule.Deactivate();
+
+        rule.Activate();
+
+        Assert.True(rule.IsActive);
+    }
+
+    [Fact]
+    public void Evaluate_ReturnsFalseWhenRuleIsInactive()
+    {
+        var rule = CreateRule();
+        var reading = CreateReading(90);
+
+        rule.Deactivate();
+
+        Assert.False(rule.Evaluate(reading));
+    }
+}
