@@ -70,12 +70,48 @@ public class AlertRuleTests
     [Fact]
     public void Create_ThrowsWhenComparisonOperatorIsInvalid()
     {
-        Assert.Throws<ArgumentException>(() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
             AlertRule.Create(
                 "CPU alert",
                 MetricType.Cpu,
                 (ComparisonOperator)999,
                 Threshold.Create(80),
+                Severity.High));
+    }
+
+    [Fact]
+    public void Create_ThrowsWhenMetricTypeIsInvalid()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            AlertRule.Create(
+                "CPU alert",
+                (MetricType)999,
+                ComparisonOperator.GreaterThan,
+                Threshold.Create(80),
+                Severity.High));
+    }
+
+    [Fact]
+    public void Create_ThrowsWhenSeverityIsInvalid()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            AlertRule.Create(
+                "CPU alert",
+                MetricType.Cpu,
+                ComparisonOperator.GreaterThan,
+                Threshold.Create(80),
+                (Severity)999));
+    }
+
+    [Fact]
+    public void Create_ThrowsWhenThresholdIsNull()
+    {
+        Assert.Throws<ArgumentNullException>(() =>
+            AlertRule.Create(
+                "CPU alert",
+                MetricType.Cpu,
+                ComparisonOperator.GreaterThan,
+                null!,
                 Severity.High));
     }
 

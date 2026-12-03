@@ -1,10 +1,11 @@
 
+using Alerting.Domain.Common;
 using Alerting.Domain.Enums;
 using Alerting.Domain.ValueObjects;
 
 namespace Alerting.Domain.Entities;
 
-public class AlertRule
+public class AlertRule : Entity
 {
     public Guid Id { get; private set; }
     public string Name { get; private set; }
@@ -45,6 +46,26 @@ public class AlertRule
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Rule name is required.");
 
+        ArgumentNullException.ThrowIfNull(threshold);
+
+        if (!Enum.IsDefined(metricType))
+            throw new ArgumentOutOfRangeException(
+                nameof(metricType),
+                metricType,
+                "Unsupported metric type.");
+
+        if (!Enum.IsDefined(comparisonOperator))
+            throw new ArgumentOutOfRangeException(
+                nameof(comparisonOperator),
+                comparisonOperator,
+                "Unsupported comparison operator.");
+
+        if (!Enum.IsDefined(severity))
+            throw new ArgumentOutOfRangeException(
+                nameof(severity),
+                severity,
+                "Unsupported severity.");
+
         return new AlertRule(
             Guid.NewGuid(),
             name,
@@ -57,6 +78,8 @@ public class AlertRule
 
     public bool Evaluate(MetricReading reading)
     {
+        ArgumentNullException.ThrowIfNull(reading);
+
         if (!IsActive)
             return false;
 

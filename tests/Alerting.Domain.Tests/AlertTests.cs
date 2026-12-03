@@ -1,10 +1,17 @@
 
 using Alerting.Domain.Entities;
 using Alerting.Domain.Enums;
+using Alerting.Domain.Events;
 using Alerting.Domain.ValueObjects;
 
 public class AlertTests
 {
+    private static readonly DateTime AcknowledgedAt =
+        new(2026, 12, 3, 7, 1, 0, DateTimeKind.Utc);
+
+    private static readonly DateTime ResolvedAt =
+        new(2026, 12, 3, 7, 2, 0, DateTimeKind.Utc);
+
     private static Alert CreateAlert() =>
         Alert.Create(
             Guid.NewGuid(),
@@ -45,6 +52,15 @@ public class AlertTests
         Assert.Null(alert.AcknowledgedBy);
         Assert.Null(alert.AcknowledgedAt);
         Assert.Null(alert.ResolvedAt);
+
+        var raisedEvent = Assert.IsType<AlertRaised>(
+            Assert.Single(alert.DomainEvents));
+        Assert.Equal(alert.Id, raisedEvent.AlertId);
+        Assert.Equal(alert.AlertRuleId, raisedEvent.AlertRuleId);
+        Assert.Equal(alert.TriggeredAt, raisedEvent.TriggeredAt);
+        Assert.Equal(
+            raisedEvent.TriggeredAt,
+            ((IDomainEvent)raisedEvent).OccurredAt);
     }
 
     // Acknowledgement tests
@@ -53,19 +69,25 @@ public class AlertTests
     public void Acknowledge_RecordsAcknowledgingUserAndTime()
     {
         var alert = CreateAlert();
-        var beforeAcknowledgement = DateTime.UtcNow;
 
-        alert.Acknowledge("on-call");
+        alert.Acknowledge("on-call", AcknowledgedAt);
 
         Assert.Equal(AlertStatus.Acknowledged, alert.Status);
         Assert.Equal("on-call", alert.AcknowledgedBy);
-
-        Assert.InRange(
-            alert.AcknowledgedAt!.Value,
-            beforeAcknowledgement,
-            DateTime.UtcNow);
+        Assert.Equal(AcknowledgedAt, alert.AcknowledgedAt);
 
         Assert.Null(alert.ResolvedAt);
+
+        var acknowledgedEvent = Assert.IsType<AlertStatusChanged>(
+            alert.DomainEvents.Last());
+        Assert.Equal(alert.Id, acknowledgedEvent.AlertId);
+        Assert.Equal(AlertStatus.Open, acknowledgedEvent.PreviousStatus);
+        Assert.Equal(AlertStatus.Acknowledged, acknowledgedEvent.NewStatus);
+        Assert.Equal("on-call", acknowledgedEvent.ChangedBy);
+        Assert.Equal(alert.AcknowledgedAt, acknowledgedEvent.ChangedAt);
+        Assert.Equal(
+            acknowledgedEvent.ChangedAt,
+            ((IDomainEvent)acknowledgedEvent).OccurredAt);
     }
 
     [Theory]
@@ -76,7 +98,7 @@ public class AlertTests
         var alert = CreateAlert();
 
         Assert.Throws<ArgumentException>(
-            () => alert.Acknowledge(acknowledgedBy));
+            () => alert.Acknowledge(acknowledgedBy, AcknowledgedAt));
 
         Assert.Equal(AlertStatus.Open, alert.Status);
         Assert.Null(alert.AcknowledgedBy);
@@ -89,7 +111,7 @@ public class AlertTests
         var alert = CreateAlert();
 
         Assert.Throws<ArgumentException>(
-            () => alert.Acknowledge(null!));
+            () => alert.Acknowledge(null!, AcknowledgedAt));
 
         Assert.Equal(AlertStatus.Open, alert.Status);
         Assert.Null(alert.AcknowledgedBy);
@@ -99,10 +121,10 @@ public class AlertTests
     public void Acknowledge_ThrowsWhenAlertIsNotOpen()
     {
         var alert = CreateAlert();
-        alert.Acknowledge("on-call");
+        alert.Acknowledge("on-call", AcknowledgedAt);
 
         Assert.Throws<InvalidOperationException>(
-            () => alert.Acknowledge("another-user"));
+            () => alert.Acknowledge("another-user", AcknowledgedAt));
 
         Assert.Equal(AlertStatus.Acknowledged, alert.Status);
         Assert.Equal("on-call", alert.AcknowledgedBy);
@@ -112,11 +134,11 @@ public class AlertTests
     public void Acknowledge_ThrowsWhenAlertIsResolved()
     {
         var alert = CreateAlert();
-        alert.Acknowledge("on-call");
-        alert.Resolve();
+        alert.Acknowledge("on-call", AcknowledgedAt);
+        alert.Resolve(ResolvedAt);
 
         Assert.Throws<InvalidOperationException>(
-            () => alert.Acknowledge("another-user"));
+            () => alert.Acknowledge("another-user", AcknowledgedAt));
 
         Assert.Equal(AlertStatus.Resolved, alert.Status);
         Assert.Equal("on-call", alert.AcknowledgedBy);
@@ -128,18 +150,22 @@ public class AlertTests
     public void Resolve_RecordsTimeWhenAlertIsAcknowledged()
     {
         var alert = CreateAlert();
-        alert.Acknowledge("on-call");
-
-        var beforeResolution = DateTime.UtcNow;
-
-        alert.Resolve();
+        alert.Acknowledge("on-call", AcknowledgedAt);
+        alert.Resolve(ResolvedAt);
 
         Assert.Equal(AlertStatus.Resolved, alert.Status);
+        Assert.Equal(ResolvedAt, alert.ResolvedAt);
 
-        Assert.InRange(
-            alert.ResolvedAt!.Value,
-            beforeResolution,
-            DateTime.UtcNow);
+        var resolvedEvent = Assert.IsType<AlertStatusChanged>(
+            alert.DomainEvents.Last());
+        Assert.Equal(alert.Id, resolvedEvent.AlertId);
+        Assert.Equal(AlertStatus.Acknowledged, resolvedEvent.PreviousStatus);
+        Assert.Equal(AlertStatus.Resolved, resolvedEvent.NewStatus);
+        Assert.Null(resolvedEvent.ChangedBy);
+        Assert.Equal(alert.ResolvedAt, resolvedEvent.ChangedAt);
+        Assert.Equal(
+            resolvedEvent.ChangedAt,
+            ((IDomainEvent)resolvedEvent).OccurredAt);
     }
 
     [Fact]
@@ -148,7 +174,7 @@ public class AlertTests
         var alert = CreateAlert();
 
         Assert.Throws<InvalidOperationException>(
-            () => alert.Resolve());
+            () => alert.Resolve(ResolvedAt));
 
         Assert.Equal(AlertStatus.Open, alert.Status);
         Assert.Null(alert.ResolvedAt);
@@ -158,11 +184,11 @@ public class AlertTests
     public void Resolve_ThrowsWhenAlertIsAlreadyResolved()
     {
         var alert = CreateAlert();
-        alert.Acknowledge("on-call");
-        alert.Resolve();
+        alert.Acknowledge("on-call", AcknowledgedAt);
+        alert.Resolve(ResolvedAt);
 
         Assert.Throws<InvalidOperationException>(
-            () => alert.Resolve());
+            () => alert.Resolve(ResolvedAt));
 
         Assert.Equal(AlertStatus.Resolved, alert.Status);
     }
