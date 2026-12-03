@@ -51,3 +51,6 @@ The project references point inward: Application depends on Domain,
 Infrastructure depends on Application and Domain, and Api composes the outer
 layers. Test projects are separated by layer. Add EF Core, SignalR, SQL Server,
 and simulator functionality as you implement the challenge requirements.
+
+run all tests
+`dotnet test`
