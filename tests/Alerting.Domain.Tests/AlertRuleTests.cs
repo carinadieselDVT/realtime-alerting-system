@@ -1,6 +1,7 @@
 
 using Alerting.Domain.Entities;
 using Alerting.Domain.Enums;
+using Alerting.Domain.Events;
 using Alerting.Domain.ValueObjects;
 
 public class AlertRuleTests
@@ -39,6 +40,11 @@ public class AlertRuleTests
         Assert.Equal(80, rule.Threshold.Value);
         Assert.Equal(Severity.High, rule.Severity);
         Assert.True(rule.IsActive);
+
+        var createdEvent = Assert.IsType<AlertRuleCreated>(
+            Assert.Single(rule.DomainEvents));
+        Assert.Equal(rule.Id, createdEvent.AlertRuleId);
+        Assert.Equal(rule.Name, createdEvent.Name);
     }
 
     [Theory]
@@ -115,6 +121,27 @@ public class AlertRuleTests
                 Severity.High));
     }
 
+    [Fact]
+    public void UpdateDetails_RaisesUpdatedEvent()
+    {
+        var rule = CreateRule();
+        rule.ClearDomainEvents();
+
+        rule.UpdateDetails(
+            "Memory alert",
+            MetricType.Memory,
+            ComparisonOperator.LessThan,
+            Threshold.Create(70),
+            Severity.Critical,
+            SourceId.Create("server-2"));
+
+        var updatedEvent = Assert.IsType<AlertRuleUpdated>(
+            Assert.Single(rule.DomainEvents));
+        Assert.Equal(rule.Id, updatedEvent.AlertRuleId);
+        Assert.Equal("CPU alert", updatedEvent.PreviousName);
+        Assert.Equal("Memory alert", updatedEvent.NewName);
+    }
+
     // Evaluation tests
 
     [Theory]
@@ -187,10 +214,14 @@ public class AlertRuleTests
     public void Deactivate_SetsIsActiveToFalse()
     {
         var rule = CreateRule();
+        rule.ClearDomainEvents();
 
         rule.Deactivate();
 
         Assert.False(rule.IsActive);
+        var statusChangedEvent = Assert.IsType<AlertRuleStatusChanged>(
+            Assert.Single(rule.DomainEvents));
+        Assert.False(statusChangedEvent.IsActive);
     }
 
     [Fact]
@@ -198,10 +229,14 @@ public class AlertRuleTests
     {
         var rule = CreateRule();
         rule.Deactivate();
+        rule.ClearDomainEvents();
 
         rule.Activate();
 
         Assert.True(rule.IsActive);
+        var statusChangedEvent = Assert.IsType<AlertRuleStatusChanged>(
+            Assert.Single(rule.DomainEvents));
+        Assert.True(statusChangedEvent.IsActive);
     }
 
     [Fact]
