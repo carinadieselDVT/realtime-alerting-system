@@ -1,19 +1,57 @@
 # Realtime Alerting System
 
-Starter structure for the realtime alerting challenge. It contains the .NET Clean
-Architecture solution, an Angular frontend, test projects, and a working
-frontend-to-backend health check. Alerting features are intentionally left for
-you to implement.
+A .NET Clean Architecture backend and Angular frontend for evaluating metric
+readings against alert rules, persisting alerts in SQL Server, and publishing
+alert events over SignalR.
 
 ## Run locally
 
-In one terminal, start the API:
+### Start SQL Server
+
+Docker Compose starts SQL Server 2022 with a persistent named volume. Set a
+local SA password in your shell; do not commit it to the repository. For the
+connection-string example below, use a password that does not contain a
+semicolon.
 
 ```sh
+export MSSQL_SA_PASSWORD='Choose-a-strong-local-password1!'
+docker compose up -d sqlserver
+docker compose ps
+```
+
+Wait until `sqlserver` reports healthy. Configure the API and EF tools to use
+the container:
+
+```sh
+export ConnectionStrings__AlertingDatabase="Server=localhost,1433;Database=RealtimeAlerting;User Id=sa;Password=${MSSQL_SA_PASSWORD};Encrypt=True;TrustServerCertificate=True"
+```
+
+### Apply migrations and start the API
+
+Run these commands from the repository root, in the same shell where the
+connection string is set:
+
+```sh
+dotnet ef database update \
+  --project src/Alerting.Infrastructure \
+  --startup-project src/Alerting.Api \
+  --context AlertingDbContext
+
 dotnet run --project src/Alerting.Api
 ```
 
-In another terminal, install frontend dependencies once and start Angular:
+The API health endpoint is `http://localhost:5093/api/health` (or use the
+address printed by ASP.NET Core). The SignalR hub is available at
+`/hubs/alerts`.
+
+The metric simulator is disabled by default. Enable it by exporting
+`MetricReadingSimulator__Enabled=true` before starting the API. It generates
+CPU, memory, and latency readings every 1–2 seconds for sources configured in
+`src/Alerting.Api/appsettings.json`.
+
+### Start the frontend
+
+In another terminal:
 
 ```sh
 cd frontend
@@ -21,14 +59,23 @@ npm install
 npm start
 ```
 
-Open the URL printed by Angular (usually `http://localhost:4200`). The page
-checks `/api/health` through the Angular development proxy and reports whether
-the API is reachable.
+Open the URL printed by Angular (usually `http://localhost:4200`).
 
-Run backend tests from the repository root with `dotnet test`. Run frontend
-tests from `frontend` with `npm test`.
+## Tests
 
-## Structure
+Run backend tests from the repository root:
+
+```sh
+dotnet test
+```
+
+Run frontend tests from `frontend`:
+
+```sh
+npm test
+```
+
+## Architecture
 
 ```text
 src/
@@ -47,10 +94,21 @@ frontend/src/app/
   core/
 ```
 
-The project references point inward: Application depends on Domain,
-Infrastructure depends on Application and Domain, and Api composes the outer
-layers. Test projects are separated by layer. Add EF Core, SignalR, SQL Server,
-and simulator functionality as you implement the challenge requirements.
+Dependencies point inward: Application depends on Domain, Infrastructure
+implements Application abstractions, and Api composes the layers. Infrastructure
+contains EF Core persistence, SQL Server migrations, and domain-event-to-SignalR
+notifications. The API maps the hub and exposes the HTTP endpoints.
 
-run all tests
-`dotnet test`
+## Stop local services
+
+Stop the SQL Server container while keeping its data:
+
+```sh
+docker compose down
+```
+
+To also remove the local database volume and its data:
+
+```sh
+docker compose down --volumes
+```
